@@ -16,7 +16,7 @@
     Plugin ZIP to install into the isolated smoke-test plugin folder.
 
 .PARAMETER MCreatorPath
-    MCreator 2026.3 EAP installation directory (contains jdk/, lib/, plugins/).
+    MCreator 2026.3 installation directory (contains jdk/, lib/, plugins/).
 #>
 [CmdletBinding()]
 param(
@@ -26,7 +26,8 @@ param(
     [string] $MCreatorPath = '',
     [string] $HarnessDir = '',
     [string] $AppDir = '',
-    [string] $GradleCacheJson = ''
+    [string] $GradleCacheJson = '',
+    [string] $MCreatorVersion = '2026.3.48716'
 )
 
 $ErrorActionPreference = 'Stop'
@@ -38,16 +39,16 @@ if (-not $PluginZip) {
     $PluginZip = Join-Path $repoRoot 'build\generator-fabric-1.20.1.zip'
 }
 if (-not $MCreatorPath) {
-    $MCreatorPath = Join-Path $workspaceRoot 'MCreatorEAP2026344621'
+    $MCreatorPath = Join-Path $workspaceRoot 'apps\MCreator20263'
 }
 if (-not $HarnessDir) {
-    $HarnessDir = Join-Path $workspaceRoot '_verify\harness-2026.3'
+    $HarnessDir = Join-Path $workspaceRoot 'caches\_verify\harness-2026.3'
 }
 if (-not $AppDir) {
-    $AppDir = Join-Path $workspaceRoot '_verify\app-2026.3'
+    $AppDir = Join-Path $workspaceRoot 'caches\_verify\app-2026.3'
 }
 if (-not $GradleCacheJson) {
-    $GradleCacheJson = Join-Path $workspaceRoot '_verify\gradle-cache.json'
+    $GradleCacheJson = Join-Path $workspaceRoot 'caches\_verify\gradle-cache.json'
 }
 
 if (-not (Test-Path -LiteralPath $PluginZip)) {
@@ -74,6 +75,10 @@ if (Test-Path -LiteralPath $Workspace -PathType Container) {
 if (-not (Test-Path -LiteralPath $workspaceFile)) {
     throw "Workspace file not found: $workspaceFile"
 }
+$workspaceFile = (Resolve-Path -LiteralPath $workspaceFile).Path
+if ($GradleCacheJson -and (Test-Path -LiteralPath $GradleCacheJson)) {
+    $GradleCacheJson = (Resolve-Path -LiteralPath $GradleCacheJson).Path
+}
 
 $smokeRoot = Join-Path $workspaceRoot 'caches\smoke'
 $workDir = Join-Path $smokeRoot 'workdir'
@@ -81,13 +86,31 @@ $workPlugins = Join-Path $workDir 'plugins'
 $mcreatorHome = Join-Path $smokeRoot 'mcreator-home'
 $emptyPlugins = Join-Path $smokeRoot 'empty-plugins'
 $tmpFolder = Join-Path $smokeRoot 'tmp'
+$versionDir = Join-Path $smokeRoot 'version-override'
+if ($MCreatorVersion -notmatch '^\d+(\.\d+)+$') {
+    throw "MCreatorVersion must be a dotted numeric version: $MCreatorVersion"
+}
+$buildNumber = ($MCreatorVersion -split '\.')[-1]
+if ($buildNumber -notmatch '^\d+$') {
+    throw "MCreatorVersion must end with a numeric build number: $MCreatorVersion"
+}
 if (Test-Path -LiteralPath $workDir) {
     Remove-Item -LiteralPath $workDir -Recurse -Force
+}
+if (Test-Path -LiteralPath $versionDir) {
+    Remove-Item -LiteralPath $versionDir -Recurse -Force
 }
 New-Item -ItemType Directory -Path $workPlugins -Force | Out-Null
 New-Item -ItemType Directory -Path $mcreatorHome -Force | Out-Null
 New-Item -ItemType Directory -Path $emptyPlugins -Force | Out-Null
 New-Item -ItemType Directory -Path $tmpFolder -Force | Out-Null
+New-Item -ItemType Directory -Path (Join-Path $versionDir 'META-INF') -Force | Out-Null
+@(
+    'Manifest-Version: 1.0'
+    "MCreator-Version: $MCreatorVersion"
+    "Build-Date: $buildNumber"
+    'Build-Is-Snapshot: false'
+) | Set-Content -LiteralPath (Join-Path $versionDir 'META-INF\MANIFEST.MF') -Encoding ascii
 
 # Copy only the MCreator platform plugins needed by the harness. Do not copy
 # other generator plugins: an installed 1.21.x generator could provide the same
@@ -108,7 +131,7 @@ if (-not (Test-Path -LiteralPath $java)) {
     throw "No Java executable found under: $MCreatorPath\jdk"
 }
 
-$classpath = "$HarnessDir;$AppDir;$(Join-Path $MCreatorPath 'lib\*')"
+$classpath = "$versionDir;$HarnessDir;$AppDir;$(Join-Path $MCreatorPath 'lib\*')"
 
 $env:JAVA_TOOL_OPTIONS = "-Djna.tmpdir=$tmpFolder -Djava.io.tmpdir=$tmpFolder"
 $env:MCREATOR_PLUGINS_FOLDER = $emptyPlugins

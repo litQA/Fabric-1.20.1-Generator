@@ -1,3 +1,25 @@
+# [2026.3-4.0.22.65-beta] - 2026-11-30
+
+## Changes
+- Plugin metadata targets MCreator 2026.3.48716 (`202600348716`) with `supportedversions: [202600348716, 2026003]`.
+- Plugin project and all workspacebase wrappers use Gradle 9.9.2.
+- Build tooling resolves JDK 25 and the local Gradle distribution without host-specific absolute paths.
+- Smoke harness accepts `-MCreatorVersion` to pin the release version manifest and resolves the Gradle cache path absolutely.
+- Fabric API remains `0.92.12+1.20.1`; the data-table value `0.116.18+1.21.1` targets Minecraft 1.21.1 and cannot resolve on 1.20.1.
+
+## Fixes
+Fixed 3 bug(s).
+- Plugin loader rejected the 2026.3 release build because `supportedversions` contained only the EAP build and a placeholder.
+- Generated workspaces used Gradle 9.8.0 while the data standard requires 9.9.2.
+- Headless generation omitted Java imports because the Gradle cache path was resolved relative to the smoke work directory.
+
+## Verification
+- Build: `2026.3-4.0.22.65-beta`, SHA256 `0A46A4B3B8152BF57432855EA6123CCF9D8C062D5AA5B06DFAB6D8249460A64A`, 1,181,531 bytes.
+- `GenHarness` on MCreator 2026.3.48716: plugin loaded, `plugins: 5`, `generators: 1`, base and tool element generated, final base generation completed.
+- `javac --release 17`: 17 source files, 0 errors, 24 classes.
+- Fresh workspace wrapper: Gradle 9.9.2 public URL; wrapper JAR SHA256 `621008AFC4F5D59357FCF06FFA644DD5AADE5E091BDC363742710445F73CDAF8`.
+- Plugin ZIP copied to `apps/MCreator20263/plugins` and the 2026.3 QA archive.
+
 # [2026.3-4.0.21.61-beta] - 2026-11-07
 
 ## Fixes

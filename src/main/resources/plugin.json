@@ -2,14 +2,14 @@
   "id": "generator-fabric-${version}",
   "weight": 10,
   "supportedversions": [
-    202600344621,
-    202600399999
+    202600348716,
+    2026003
   ],
   "info": {
-    "name": "Minecraft Fabric ${version} Generator, for new MCreator versions",
+    "name": "Minecraft Fabric ${version} Generator",
     "version": "${pluginVersion}",
-    "description": "A Fabric generator for Minecraft 1.20.1, updated for MCreator 2026.3.",
+    "description": "Fabric generator for Minecraft 1.20.1",
     "author": "LitQA",
-    "credits": "Goldorion"
+    "credits": "Thanks Moegirl Deepseek for assistance. Based on the official Fabric-Generator-MCreator project."
   }
 }

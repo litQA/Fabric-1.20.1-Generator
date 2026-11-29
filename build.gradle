@@ -4,7 +4,7 @@ plugins {
     id "java"
 }
 
-// MCreator 2026.2 is built and shipped with Java 25, so the plugin build is aligned with it
+// MCreator 2026.3 is built and shipped with Java 25, so the plugin build is aligned with it
 java.toolchain.languageVersion = JavaLanguageVersion.of(25)
 
 tasks.processResources {
@@ -23,10 +23,6 @@ tasks.jar {
 
 class Globals {
     private static final def ARCHIVE_NAME = "generator-fabric-1.20.1" // The name of the exported file
-
-    // You can change the root folder of your OS if you have a custom installation
-    public static final def MCREATOR_ROOT_FOLDER_WINDOWS = "C:/Program Files/Pylo/MCreator"
-    public static final def MCREATOR_ROOT_FOLDER_MAC_LINUX = "/Applications/MCreator.app/Contents/MacOS/mcreator"
 
     static def getArchiveName() {
         return ARCHIVE_NAME + ".zip"
@@ -64,16 +60,6 @@ tasks.register('install') {
             installPlugin("${Globals.getUserHome()}\\.mcreator\\plugins\\", "\\")
         }
     }
-}
-
-tasks.register('runMCreatorFromCMD', Exec) {
-    dependsOn install
-    group("mcreator_plugins")
-    workingDir Globals.MCREATOR_ROOT_FOLDER_WINDOWS
-    commandLine 'cmd', '/c', 'mcreator.exe'
-    standardOutput = System.out
-    errorOutput = System.err
-    ignoreExitValue = true
 }
 
 static def installPlugin(String path, String separator) {

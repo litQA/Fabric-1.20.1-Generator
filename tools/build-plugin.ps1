@@ -7,8 +7,11 @@
     this script consumes one build number, including failed builds: the next
     number and the matching pluginVersion are written before Gradle starts.
 
-    All Gradle caches are redirected to <workspace>/caches/gradle. The Gradle
-    distribution is the local reference_resources/gradle-9.8.0-bin.zip.
+    All Gradle caches are redirected to <workspace>/caches/gradle. The wrapper
+    keeps the public Gradle distribution URL. When that URL is unreachable and
+    reference_resources/gradle-<version>-bin.zip exists, the script temporarily
+    switches the wrapper to the local archive and restores the public URL after
+    the build.
 
 .PARAMETER GradleArgs
     Additional arguments passed to Gradle after exportPlugin.
@@ -25,17 +28,20 @@ $repoRoot = Split-Path -Parent $PSScriptRoot
 $workspaceRoot = Split-Path -Parent $repoRoot
 $gradleProperties = Join-Path $repoRoot 'gradle.properties'
 $buildNumberFile = Join-Path $repoRoot 'build-number.txt'
+$wrapperProperties = Join-Path $repoRoot 'gradle\wrapper\gradle-wrapper.properties'
 
 if (-not (Test-Path -LiteralPath $gradleProperties)) {
     throw "gradle.properties not found: $gradleProperties"
 }
 
-$javaHome = Join-Path $workspaceRoot 'jdk-25'
-if (-not (Test-Path -LiteralPath (Join-Path $javaHome 'bin\javac.exe'))) {
-    $javaHome = Join-Path $workspaceRoot 'MCreatorEAP2026344621\jdk'
-}
-if (-not (Test-Path -LiteralPath (Join-Path $javaHome 'bin\javac.exe'))) {
-    throw 'No JDK found. Expected <workspace>/jdk-25 or <workspace>/MCreatorEAP2026344621/jdk.'
+$javaHomeCandidates = @(
+    (Join-Path $workspaceRoot 'caches\jdk-25'),
+    (Join-Path $workspaceRoot 'jdk-25'),
+    $env:JAVA_HOME
+) | Where-Object { $_ -and (Test-Path -LiteralPath (Join-Path $_ 'bin\javac.exe')) }
+$javaHome = $javaHomeCandidates | Select-Object -First 1
+if (-not $javaHome) {
+    throw 'No JDK 25 found. Set JAVA_HOME or place a JDK at <workspace>/caches/jdk-25 or <workspace>/jdk-25.'
 }
 
 $cacheRoot = Join-Path $workspaceRoot 'caches\gradle'
@@ -93,10 +99,57 @@ if ($NewDelivery) {
 Write-Host "[build-plugin] JAVA_HOME: $env:JAVA_HOME"
 Write-Host "[build-plugin] GRADLE_USER_HOME: $env:GRADLE_USER_HOME"
 
+$wrapperContent = Get-Content -LiteralPath $wrapperProperties -Raw
+$distributionUrlMatch = [regex]::Match($wrapperContent, '(?m)^distributionUrl=(?<url>.+)$')
+if (-not $distributionUrlMatch.Success) {
+    throw "distributionUrl is missing from $wrapperProperties"
+}
+$distributionUrl = $distributionUrlMatch.Groups['url'].Value
+$gradleVersionMatch = [regex]::Match($distributionUrl, 'gradle-(?<version>\d+(?:\.\d+)+)-bin\.zip')
+if (-not $gradleVersionMatch.Success) {
+    throw "Unsupported Gradle distribution URL: $distributionUrl"
+}
+$gradleVersion = $gradleVersionMatch.Groups['version'].Value
+$localGradleZip = Join-Path $workspaceRoot "reference_resources\gradle-$gradleVersion-bin.zip"
+
+function Test-GradleDistributionUrl {
+    param([string] $Url)
+
+    try {
+        $null = Invoke-WebRequest -Uri $Url -Method Head -TimeoutSec 5 -ErrorAction Stop
+        return $true
+    }
+    catch {
+        return $false
+    }
+}
+
+$usingLocalGradle = $false
 $gradlew = Join-Path $repoRoot 'gradlew.bat'
 $gradleExitCode = 1
 Push-Location $repoRoot
 try {
+    $publicAvailable = Test-GradleDistributionUrl $distributionUrl
+    if (-not $publicAvailable) {
+        if (-not (Test-Path -LiteralPath $localGradleZip)) {
+            throw "Public Gradle URL is unavailable and no local fallback exists: $localGradleZip"
+        }
+
+        $localPath = (Resolve-Path -LiteralPath $localGradleZip).Path -replace '\\', '/'
+        $localUrl = "file\:///$localPath"
+        $updatedWrapper = foreach ($line in ($wrapperContent -split "`r?`n")) {
+            if ($line -match '^distributionUrl=') {
+                "distributionUrl=$localUrl"
+            }
+            else {
+                $line
+            }
+        }
+        Set-Content -LiteralPath $wrapperProperties -Value (($updatedWrapper -join "`r`n") + "`r`n") -Encoding ascii -NoNewline
+        $usingLocalGradle = $true
+        Write-Host "[build-plugin] Public Gradle URL unavailable; using local fallback: $localGradleZip"
+    }
+
     $arguments = @(
         '-g', $cacheRoot,
         '--no-daemon',
@@ -108,6 +161,9 @@ try {
     $gradleExitCode = $LASTEXITCODE
 }
 finally {
+    if ($usingLocalGradle) {
+        Set-Content -LiteralPath $wrapperProperties -Value $wrapperContent -Encoding ascii -NoNewline
+    }
     Pop-Location
 }
 
@@ -121,5 +177,16 @@ if (-not (Test-Path -LiteralPath $artifact)) {
     throw "Expected artifact not found: $artifact"
 }
 
+$appPlugins = Join-Path $workspaceRoot 'apps\MCreator20263\plugins'
+$qaArchive = 'B:\QA\Documents\我的世界Minecraft\创建的Mcreator插件\2026.3'
+New-Item -ItemType Directory -Path $appPlugins -Force | Out-Null
+New-Item -ItemType Directory -Path $qaArchive -Force | Out-Null
+$appTarget = Join-Path $appPlugins 'generator-fabric-1.20.1.zip'
+$qaTarget = Join-Path $qaArchive 'generator-fabric-1.20.1.zip'
+Copy-Item -LiteralPath $artifact -Destination $appTarget -Force
+Copy-Item -LiteralPath $artifact -Destination $qaTarget -Force
+
 Write-Host "[build-plugin] Artifact: $artifact"
 Write-Host ("[build-plugin] SHA-256: " + (Get-FileHash -LiteralPath $artifact -Algorithm SHA256).Hash)
+Write-Host "[build-plugin] Installed: $appTarget"
+Write-Host "[build-plugin] Archived: $qaTarget"
