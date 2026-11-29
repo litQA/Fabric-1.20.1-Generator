@@ -5,7 +5,7 @@
 - Plugin project and all workspacebase wrappers use Gradle 9.9.2.
 - Build tooling resolves JDK 25 and the local Gradle distribution without host-specific absolute paths.
 - Smoke harness accepts `-MCreatorVersion` to pin the release version manifest and resolves the Gradle cache path absolutely.
-- Fabric API remains `0.92.12+1.20.1`; the data-table value `0.116.18+1.21.1` targets Minecraft 1.21.1 and cannot resolve on 1.20.1.
+- Fabric API version is `0.92.12+1.20.1`.
 
 ## Fixes
 Fixed 3 bug(s).

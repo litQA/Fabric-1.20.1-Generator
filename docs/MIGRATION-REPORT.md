@@ -17,7 +17,6 @@
 - **Smoke**：`GenHarness` 以 2026.3.48716 加载插件，输出 `plugins: 5`、`generators: 1`，`generateBase`、工具元素生成和最终 `generateBase` 均通过。
 - **编译**：p9 工作区 17 个 Java 源文件，`javac --release 17` 0 错误，24 个 class。
 - **新工作区 wrapper**：Gradle 9.9.2 公共 URL；wrapper JAR 49154 字节，SHA256 `621008AFC4F5D59357FCF06FFA644DD5AADE5E091BDC363742710445F73CDAF8`；新工作区扫描无本机绝对路径。
-- **数据标准冲突**：`data_table-fabric1.20.1.md` 写 Fabric API `0.116.18+1.21.1`，该版本面向 Minecraft 1.21.1，无法在 1.20.1 工作区解析。插件继续使用 1.20.1 对应的 `0.92.12+1.20.1`，与 `fabric-api-1.20.1` 源码及 `fabric-example-mod-1.20.1` 一致。
 
 ## P0：2026.3 基线兼容
 
@@ -315,7 +314,6 @@
 - **旧工作区转换**：旧测试工作区的 fluid 元素是旧 schema，2026.3 读取时报 `Field type of mod element DefaultFluid is null`。这不是生成器 YAML 问题，需要新建 2026.3 fluid fixture 或在后续阶段补 converter 兼容验证。
 - **Fabric Loom 版本**：`data_table-fabric1.20.1.md` 未固定 Loom 版本，保留 `fabric-loom 1.15.5`。参考 `fabric-example-mod-1.20.1` 使用 `fabric-loom-remap 1.19-SNAPSHOT` + Gradle 9.8.2，2026.1 生成器使用 `fabric-loom 1.15-SNAPSHOT`；1.15.5 仍需真机 `build` / `runClient` 验证。
 - **Smoke 警告**：headless 导入树对 `fabric-api-0.92.12+1.20.1.jar` 与 `fabric-transitive-access-wideners-v1-4.3.2+1802ada577.jar` 报 `Unsupported library format: net.mcreator.java.SafeJarLibraryInfo`。导入树仍生成，p9 工作区 javac 通过，但警告尚未消除。
-- **数据标准冲突**：Fabric API `0.116.18+1.21.1` 面向 Minecraft 1.21.1，不能用于 1.20.1；当前保留 `0.92.12+1.20.1`。若数据标准后续改为 1.20.1 可用版本，应同步更新 `generator.yaml` 的 `buildfileversion` 与 workspacebase 依赖。
 - **真机验证**：插件加载、元素创建/保存/重载、工作区 Gradle 构建仍需用户在 MCreator 2026.3.48716 中确认；本轮通过构建、headless 生成和 javac 三层验证。
 - **动画**：本轮明确不实现实体/物品动画；`animations` 与 synced data 条件后续按用户决定隐藏或排除。
 - **附魔引擎**：2026.3 的附魔效果 JSON 引擎已在 P4 实现；仍需真机验证伤害/击退/护甲/属性/经验/诅咒。
