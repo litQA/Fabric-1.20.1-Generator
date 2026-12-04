@@ -2,33 +2,24 @@ plugins {
     id 'fabric-loom' version '1.15.5'
 }
 
-def mcreatorMirror = providers.gradleProperty('mcreator.mavenMirror').getOrElse('official')
-def mcreatorMirrorRepositories = [
-    china: [
-        [name: 'AliyunPublic', url: 'https://maven.aliyun.com/repository/public'],
-        [name: 'AliyunGradlePlugin', url: 'https://maven.aliyun.com/repository/gradle-plugin'],
-        [name: 'TencentPublic', url: 'https://mirrors.cloud.tencent.com/nexus/repository/maven-public/'],
-        [name: 'HuaweiPublic', url: 'https://repo.huaweicloud.com/repository/maven/'],
-        [name: 'BMCLAPI', url: 'https://bmclapi2.bangbang93.com/maven'],
-        [name: 'IcedLoom', url: 'https://maven.icedlab.tech/loom/']
-    ],
-    russia: [
-        [name: 'GitVerseMavenCentral', url: 'https://mvn-mirror.gitverse.ru'],
-        [name: 'BMCLAPI', url: 'https://bmclapi2.bangbang93.com/maven'],
-        [name: 'AliyunPublic', url: 'https://maven.aliyun.com/repository/public'],
-        [name: 'AliyunGradlePlugin', url: 'https://maven.aliyun.com/repository/gradle-plugin'],
-        [name: 'IcedLoom', url: 'https://maven.icedlab.tech/loom/']
-    ]
-]
+def mcreatorMirrorRepositories = gradle.ext.has('mcreatorMavenMirrorRepositories')
+    ? gradle.ext.mcreatorMavenMirrorRepositories : []
 
+def addedMirrors = []
 repositories {
-    // Loom adds the official repositories first; these are fallbacks for restricted networks.
-    mcreatorMirrorRepositories[mcreatorMirror]?.each { mirror ->
-        maven {
+    mcreatorMirrorRepositories.each { mirror ->
+        addedMirrors << maven {
             name = mirror.name
             url = mirror.url
         }
     }
+}
+
+// Loom adds its official repositories during plugin apply. Move the selected
+// mirrors ahead of them so a blocked official host is not tried first.
+addedMirrors.reverseEach { repo ->
+    repositories.remove(repo)
+    repositories.add(0, repo)
 }
 
 base.archivesName = 'modid'

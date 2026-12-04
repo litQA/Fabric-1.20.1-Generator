@@ -1,3 +1,22 @@
+# [2026.3-4.0.24.68-beta] - 2026-12-04
+
+## New Content
+- Generated Fabric workspaces now default to `mcreator.mavenMirror=auto`: the official Maven hosts are probed first, and reachable regional mirrors are used only when the official hosts are unreachable.
+- `mcreator.mavenMirror=china` and `mcreator.mavenMirror=russia` remain available as explicit overrides.
+
+## Changes
+- Workspace `settings.gradle` probes with bounded per-request timeouts and daemon threads, so an unreachable host cannot hang Gradle configuration.
+- Workspace `build.gradle` moves selected mirrors before Loom's official repositories; the previous order left blocked official hosts ahead of the fallbacks.
+- Only the Fabric workspace template was changed; datapack and Forge base templates were left untouched.
+
+## Verification
+- Gradle 9.9.2 repository checks: auto with official hosts blocked selected five mirrors; a reachability simulation with official hosts available selected none; forced profiles selected 0, 6, and 5 mirrors for official, China, and Russia; all exit 0.
+- Exact project repository order: mirrors precede `FabricOfficial`, `Mojang`, and `MavenRepo`.
+- Fresh workspace `p13fresh`: base generation completed; wrapper uses Gradle 9.9.2 with the public URL and no absolute workspace paths.
+- `GenHarness` smoke with plugin 68: plugin loaded, `plugins: 5`, `generators: 1`, base and tool element generated, final base generation completed.
+- `javac --release 17`: 17 sources / 24 classes on the full workspace; 14 sources / 20 classes on `p13fresh`; both exit 0.
+- Build: `2026.3-4.0.24.68-beta`, SHA256 `B496ACB495D48E5D2A80B231D14596720B2B76105DFDAD5F686D8E6844EF09D4`, 1,183,176 bytes.
+
 # [2026.3-4.0.23.66-beta] - 2026-12-04
 
 ## New Content
