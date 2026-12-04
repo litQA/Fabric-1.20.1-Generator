@@ -1,3 +1,22 @@
+# [2026.3-4.0.23.66-beta] - 2026-12-04
+
+## New Content
+- Generated Fabric workspaces can opt into regional Maven mirrors with `mcreator.mavenMirror=china` or `mcreator.mavenMirror=russia` in `gradle.properties`; the default `official` keeps the standard public repositories.
+- The China profile adds Aliyun public and Gradle plugin mirrors, Tencent, Huawei, BMCLAPI and Iced Loom.
+- The Russia profile adds GitVerse Maven Central, BMCLAPI, Aliyun public and Gradle plugin mirrors, and Iced Loom.
+
+## Changes
+- Workspace `settings.gradle` applies the selected mirrors to `pluginManagement` before the official Fabric and Gradle Plugin Portal repositories.
+- Workspace `build.gradle` applies the selected mirrors as project dependency fallbacks after Loom's official repositories.
+- Only the Fabric workspace template was changed; datapack and Forge base templates were left untouched.
+
+## Verification
+- Gradle 9.9.2 repository-profile check: `official` exposes only the official repositories, `china` six mirrors plus the official repositories, `russia` five mirrors plus the official repositories; all exit 0.
+- Fresh base workspace generation: `generateBase OK` twice and `DONE`; generated wrapper uses Gradle 9.9.2 with no absolute workspace paths.
+- Full `GenHarness` smoke on the existing workspace: plugin loaded, `plugins: 5`, `generators: 1`, base and tool element generated, final base generation completed.
+- `javac --release 17`: 17 sources / 0 errors / 24 classes on the full workspace; 14 sources / 0 errors / 20 classes on the fresh base workspace.
+- Build: `2026.3-4.0.23.66-beta`, SHA256 `0FA45EC957DFF1DA664AFA1A758362E776BF0ECA69DDC02B3266E90B3D9106BB`, 1,182,410 bytes.
+
 # [2026.3-4.0.22.65-beta] - 2026-11-30
 
 ## Changes
