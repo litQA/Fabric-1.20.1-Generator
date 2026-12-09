@@ -2,7 +2,6 @@
   "id": "generator-fabric-${version}",
   "weight": 10,
   "supportedversions": [
-    202600348716,
     2026003
   ],
   "info": {

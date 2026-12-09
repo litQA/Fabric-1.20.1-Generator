@@ -1,0 +1,326 @@
+pluginManagement {
+    // One network profile is chosen here for both plugin and project resolution.
+    // Priority: -PmcreatorMavenMirror > -PnetworkProfile > environment > auto.
+    def normalizeProfile = { Object raw ->
+        def value = (raw == null ? 'auto' : raw.toString()).trim().toLowerCase(Locale.ROOT)
+        switch (value) {
+            case 'public':
+                return 'official'
+            case 'china':
+                return 'cn'
+            case 'russia':
+                return 'ru'
+            case 'mirrors':
+                return 'auto'
+            default:
+                return value
+        }
+    }
+
+    def validProfiles = ['auto', 'official', 'cn', 'ru'] as Set
+    def rawProfile = providers.gradleProperty('mcreatorMavenMirror').orNull
+    if (!rawProfile) {
+        rawProfile = providers.gradleProperty('networkProfile').orNull
+    }
+    if (!rawProfile) {
+        rawProfile = System.getenv('MCREATOR_MAVEN_MIRROR')
+    }
+    if (!rawProfile) {
+        rawProfile = System.getenv('MCREATOR_NETWORK_PROFILE')
+    }
+    if (!rawProfile) {
+        rawProfile = 'auto'
+    }
+
+    def requestedProfile = normalizeProfile(rawProfile)
+    if (!validProfiles.contains(requestedProfile)) {
+        throw new GradleException(
+                "Unknown Maven network profile '" + rawProfile + "'. Valid values: auto, official, cn, ru.")
+    }
+
+    def probeTimeoutMs = providers.gradleProperty('mcreator.mavenProbeTimeoutMs')
+            .getOrElse('2000').toInteger()
+    def cacheTtlMs = providers.gradleProperty('mcreator.mavenProfileCacheTtlMs')
+            .getOrElse('1800000').toLong()
+
+    def officialPluginRepositories = [
+            [name: 'Fabric', url: 'https://maven.fabricmc.net/'],
+            [name: 'GradlePluginPortal', url: 'https://plugins.gradle.org/m2/'],
+            [name: 'MavenCentral', url: 'https://repo.maven.apache.org/maven2/']
+    ]
+    def officialProjectRepositories = [
+            [name: 'Fabric', url: 'https://maven.fabricmc.net/'],
+            [name: 'Mojang', url: 'https://libraries.minecraft.net/'],
+            [name: 'MavenCentral', url: 'https://repo.maven.apache.org/maven2/']
+    ]
+
+    def cnPluginRepositories = [
+            [name: 'AliyunGradlePlugin', url: 'https://maven.aliyun.com/repository/gradle-plugin'],
+            [name: 'AliyunPublic', url: 'https://maven.aliyun.com/repository/public'],
+            [name: 'TencentPublic', url: 'https://mirrors.cloud.tencent.com/nexus/repository/maven-public/'],
+            [name: 'HuaweiPublic', url: 'https://repo.huaweicloud.com/repository/maven/'],
+            [name: 'BMCLAPI', url: 'https://bmclapi2.bangbang93.com/maven'],
+            [name: 'IcedLoom', url: 'https://maven.icedlab.tech/loom/']
+    ]
+    def cnProjectRepositories = [
+            [name: 'AliyunPublic', url: 'https://maven.aliyun.com/repository/public'],
+            [name: 'TencentPublic', url: 'https://mirrors.cloud.tencent.com/nexus/repository/maven-public/'],
+            [name: 'HuaweiPublic', url: 'https://repo.huaweicloud.com/repository/maven/'],
+            [name: 'BMCLAPI', url: 'https://bmclapi2.bangbang93.com/maven']
+    ]
+    def ruPluginRepositories = [
+            [name: 'GitVerseMavenCentral', url: 'https://mvn-mirror.gitverse.ru'],
+            [name: 'GoogleMavenCentral', url: 'https://maven-central.storage-download.googleapis.com/maven2/'],
+            [name: 'BMCLAPI', url: 'https://bmclapi2.bangbang93.com/maven'],
+            [name: 'AliyunPublic', url: 'https://maven.aliyun.com/repository/public'],
+            [name: 'AliyunGradlePlugin', url: 'https://maven.aliyun.com/repository/gradle-plugin'],
+            [name: 'IcedLoom', url: 'https://maven.icedlab.tech/loom/']
+    ]
+    def ruProjectRepositories = [
+            [name: 'GitVerseMavenCentral', url: 'https://mvn-mirror.gitverse.ru'],
+            [name: 'GoogleMavenCentral', url: 'https://maven-central.storage-download.googleapis.com/maven2/'],
+            [name: 'BMCLAPI', url: 'https://bmclapi2.bangbang93.com/maven'],
+            [name: 'AliyunPublic', url: 'https://maven.aliyun.com/repository/public']
+    ]
+
+    def mergeRepositories = { List<List<Map>> groups ->
+        def result = []
+        def seen = [] as Set
+        groups.each { group ->
+            group.each { repository ->
+                def key = repository.url.toLowerCase(Locale.ROOT).replaceAll('/+$', '')
+                if (seen.add(key)) {
+                    result << repository
+                }
+            }
+        }
+        return result
+    }
+
+    def profileRepositories = [
+            official: [
+                    plugin : officialPluginRepositories,
+                    project: officialProjectRepositories
+            ],
+            cn      : [
+                    plugin : mergeRepositories([cnPluginRepositories, officialPluginRepositories]),
+                    project: mergeRepositories([cnProjectRepositories, officialProjectRepositories])
+            ],
+            ru      : [
+                    plugin : mergeRepositories([ruPluginRepositories, officialPluginRepositories]),
+                    project: mergeRepositories([ruProjectRepositories, officialProjectRepositories])
+            ]
+    ]
+
+    def probe = { String url ->
+        def connection = null
+        def started = System.nanoTime()
+        try {
+            connection = java.net.URI.create(url).toURL().openConnection()
+            connection.connectTimeout = probeTimeoutMs
+            connection.readTimeout = probeTimeoutMs
+            connection.requestMethod = 'GET'
+            connection.instanceFollowRedirects = true
+            connection.setRequestProperty('Range', 'bytes=0-511')
+            connection.setRequestProperty('Accept-Encoding', 'identity')
+            connection.setRequestProperty('User-Agent', 'MCreator-Fabric-Generator/1.0')
+            int code = connection.responseCode
+            if (code < 200 || code >= 300) {
+                return -1L
+            }
+            def stream = connection.inputStream
+            if (stream == null) {
+                return -1L
+            }
+            def bytes = new byte[512]
+            int read = stream.read(bytes)
+            stream.close()
+            if (read <= 0) {
+                return -1L
+            }
+            def text = new String(bytes, 0, read, java.nio.charset.StandardCharsets.UTF_8)
+                    .toLowerCase(Locale.ROOT)
+            if (text.contains('<html') || text.contains('<!doctype html')) {
+                return -1L
+            }
+            return (System.nanoTime() - started) / 1_000_000L
+        } catch (Throwable ignored) {
+            return -1L
+        } finally {
+            try {
+                connection?.disconnect()
+            } catch (Throwable ignored) {
+            }
+        }
+    }
+
+    def probeAll = { List<Map> candidates ->
+        if (!candidates) {
+            return []
+        }
+        def threadFactory = { Runnable runnable ->
+            def thread = new Thread(runnable, 'mcreator-maven-probe')
+            thread.daemon = true
+            return thread
+        } as java.util.concurrent.ThreadFactory
+        def executor = java.util.concurrent.Executors.newFixedThreadPool(
+                Math.min(candidates.size(), 8), threadFactory)
+        try {
+            def futures = candidates.collect { candidate ->
+                [
+                        candidate: candidate,
+                        future   : executor.submit(
+                                { probe(candidate.probe) } as java.util.concurrent.Callable)
+                ]
+            }
+            return futures.collect { item ->
+                def latency = -1L
+                try {
+                    def value = item.future.get(probeTimeoutMs * 2L + 1000L,
+                            java.util.concurrent.TimeUnit.MILLISECONDS)
+                    if (value instanceof Number) {
+                        latency = ((Number) value).longValue()
+                    }
+                } catch (Throwable ignored) {
+                }
+                return [candidate: item.candidate, latency: latency]
+            }
+        } finally {
+            executor.shutdownNow()
+        }
+    }
+
+    def officialChecks = [
+            [name: 'Fabric', probe: 'https://maven.fabricmc.net/net/fabricmc/fabric-loader/maven-metadata.xml'],
+            [name: 'GradlePluginPortal', probe: 'https://plugins.gradle.org/m2/org/gradle/toolchains/foojay-resolver-convention/maven-metadata.xml'],
+            [name: 'MavenCentral', probe: 'https://repo.maven.apache.org/maven2/org/slf4j/slf4j-api/maven-metadata.xml'],
+            [name: 'Mojang', probe: 'https://libraries.minecraft.net/com/mojang/brigadier/1.1.8/brigadier-1.1.8.pom']
+    ]
+    def regionalCandidates = [
+            [profile: 'cn', name: 'AliyunPublic', probe: 'https://maven.aliyun.com/repository/public/org/slf4j/slf4j-api/maven-metadata.xml'],
+            [profile: 'cn', name: 'TencentPublic', probe: 'https://mirrors.cloud.tencent.com/nexus/repository/maven-public/org/slf4j/slf4j-api/maven-metadata.xml'],
+            [profile: 'cn', name: 'HuaweiPublic', probe: 'https://repo.huaweicloud.com/repository/maven/org/slf4j/slf4j-api/maven-metadata.xml'],
+            [profile: 'cn', name: 'BMCLAPI', probe: 'https://bmclapi2.bangbang93.com/maven/org/slf4j/slf4j-api/maven-metadata.xml'],
+            [profile: 'ru', name: 'GitVerseMavenCentral', probe: 'https://mvn-mirror.gitverse.ru/org/slf4j/slf4j-api/maven-metadata.xml'],
+            [profile: 'ru', name: 'GoogleMavenCentral', probe: 'https://maven-central.storage-download.googleapis.com/maven2/org/slf4j/slf4j-api/maven-metadata.xml']
+    ].unique { it.probe }
+
+    def cacheDirectory = new File(gradle.gradleUserHomeDir,
+            'caches/generator-fabric-1.20.1')
+    def cacheFile = new File(cacheDirectory, 'network-profile.properties')
+
+    def readCachedProfile = {
+        if (!cacheFile.isFile()) {
+            return null
+        }
+        try {
+            def properties = new Properties()
+            cacheFile.withInputStream { properties.load(it) }
+            def cachedProfile = normalizeProfile(properties.getProperty('profile'))
+            def timestamp = properties.getProperty('timestamp')?.toLong() ?: 0L
+            def age = System.currentTimeMillis() - timestamp
+            if (['official', 'cn', 'ru'].contains(cachedProfile) && timestamp > 0L
+                    && age >= 0L && age <= cacheTtlMs) {
+                return cachedProfile
+            }
+        } catch (Throwable ignored) {
+        }
+        return null
+    }
+
+    def writeCachedProfile = { String profile ->
+        try {
+            cacheDirectory.mkdirs()
+            def properties = new Properties()
+            properties.setProperty('profile', profile)
+            properties.setProperty('timestamp', System.currentTimeMillis().toString())
+            cacheFile.withOutputStream { properties.store(it, 'MCreator Fabric generator network profile') }
+        } catch (Throwable ignored) {
+        }
+    }
+
+    def selectedProfile = null
+    def profileSource = 'default'
+
+    if (['official', 'cn', 'ru'].contains(requestedProfile)) {
+        selectedProfile = requestedProfile
+        profileSource = 'forced'
+    } else {
+        selectedProfile = readCachedProfile()
+        if (selectedProfile != null) {
+            profileSource = 'cached'
+        } else {
+            def officialResults = probeAll(officialChecks)
+            if (officialResults.every { it.latency >= 0L }) {
+                selectedProfile = 'official'
+                profileSource = 'probed'
+            } else {
+                def regionalResults = probeAll(regionalCandidates)
+                        .findAll { it.latency >= 0L }
+                        .sort { left, right ->
+                            if (left.latency == right.latency) {
+                                return left.candidate.name <=> right.candidate.name
+                            }
+                            return left.latency <=> right.latency
+                        }
+                if (!regionalResults.isEmpty()) {
+                    selectedProfile = regionalResults.first().candidate.profile
+                    profileSource = 'probed'
+                } else {
+                    selectedProfile = 'official'
+                    profileSource = 'fallback'
+                }
+            }
+            writeCachedProfile(selectedProfile)
+        }
+    }
+
+    def selectedPluginRepositories = profileRepositories[selectedProfile].plugin
+    def selectedProjectRepositories = profileRepositories[selectedProfile].project
+
+    settings.ext.mcreatorMavenMirrorProfile = selectedProfile
+    settings.ext.mcreatorMavenMirrorSource = profileSource
+    settings.ext.mcreatorPluginRepositories = selectedPluginRepositories
+    settings.ext.mcreatorProjectRepositories = selectedProjectRepositories
+    gradle.ext.mcreatorMavenMirrorProfile = selectedProfile
+    gradle.ext.mcreatorMavenMirrorSource = profileSource
+    gradle.ext.mcreatorPluginRepositories = selectedPluginRepositories
+    gradle.ext.mcreatorProjectRepositories = selectedProjectRepositories
+
+    println "[network] profile=" + selectedProfile + " (" + profileSource + ")"
+
+    repositories {
+        selectedPluginRepositories.each { repository ->
+            maven {
+                name = repository.name
+                url = repository.url
+                if (repository.name == 'IcedLoom') {
+                    content {
+                        includeGroupByRegex 'net\\.fabricmc\\.fabric-loom.*'
+                    }
+                }
+            }
+        }
+    }
+
+    resolutionStrategy {
+        eachPlugin {
+            if (requested.id.id == 'net.fabricmc.fabric-loom-remap') {
+                def loomVersion = providers.gradleProperty('loomVersion').getOrElse('1.17.21')
+                useModule("net.fabricmc:fabric-loom:" + loomVersion)
+            }
+        }
+    }
+}
+
+dependencyResolutionManagement {
+    repositoriesMode.set(org.gradle.api.initialization.resolve.RepositoriesMode.PREFER_SETTINGS)
+    repositories {
+        settings.ext.mcreatorProjectRepositories.each { repository ->
+            maven {
+                name = repository.name
+                url = repository.url
+            }
+        }
+    }
+}

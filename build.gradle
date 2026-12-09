@@ -1,14 +1,22 @@
-import java.nio.file.Files
-
 plugins {
     id "java"
 }
 
-// MCreator 2026.3 is built and shipped with Java 25, so the plugin build is aligned with it
+// MCreator 2026.3 runs on Java 25, so the plugin build uses the same toolchain.
 java.toolchain.languageVersion = JavaLanguageVersion.of(25)
 
+// The plugin ZIP contains the generator resources at the archive root. Only
+// runtime resources belong here; docs, tools, tests and local config stay out.
+sourceSets {
+    main {
+        resources {
+            srcDirs = ['src']
+        }
+    }
+}
+
 tasks.processResources {
-    filesMatching('plugin.json') {
+    from('plugin.json') {
         expand(
                 version: project.version,
                 pluginVersion: project.pluginVersion
@@ -17,63 +25,9 @@ tasks.processResources {
 }
 
 tasks.jar {
-    archiveFileName.set(Globals.getArchiveName())
+    archiveFileName.set("generator-fabric-${project.version}.zip")
     from('LICENSE')
 }
 
-class Globals {
-    private static final def ARCHIVE_NAME = "generator-fabric-1.20.1" // The name of the exported file
-
-    static def getArchiveName() {
-        return ARCHIVE_NAME + ".zip"
-    }
-
-    static String getOSName() {
-        return System.getProperty("os.name").toLowerCase()
-    }
-
-    static String getUserHome() {
-        return System.getProperty("user.home") // user.name is the name of the pc, not the name of the directory
-    }
-}
-
-// workaround for IDEA-265203
-System.setProperty("user.dir", projectDir.toString())
-
-// MCreator only unpacks the plugin archive, so a plain zip (jar format) of src/main/resources is enough
-tasks.register('exportPlugin', Copy) {
-    group("mcreator_plugins")
-    dependsOn(tasks.named('jar'))
-
-    from(tasks.named('jar').flatMap { it.archiveFile })
-    into(layout.buildDirectory)
-}
-
-tasks.register('install') {
-    dependsOn exportPlugin
-    group("mcreator_plugins")
-    doLast {
-        println("Installing plugin...")
-        if (Globals.getOSName().contains('mac') || Globals.getOSName().contains('OS X') || Globals.getOSName().contains('linux')) {
-            installPlugin("${Globals.getUserHome()}/.mcreator/plugins/", "/")
-        } else if (Globals.getOSName().contains('windows')) {
-            installPlugin("${Globals.getUserHome()}\\.mcreator\\plugins\\", "\\")
-        }
-    }
-}
-
-static def installPlugin(String path, String separator) {
-    File des = new File(path + Globals.getArchiveName())
-    File original = new File("${System.getProperty("user.dir")}${separator}build${separator}${Globals.getArchiveName()}")
-    if (des.exists()) {
-        des.delete()
-    }
-    try {
-        FileOutputStream os = new FileOutputStream(des)
-        Files.copy(original.toPath(), os)
-        println("Plugin successfully installed to $path")
-    } catch (IOException e) {
-        e.printStackTrace()
-        throw new RuntimeException("Could not install plugin!")
-    }
-}
+// This build intentionally does not copy the ZIP into MCreator. Deployment is
+// a separate, explicit step so local paths never become part of the build.
