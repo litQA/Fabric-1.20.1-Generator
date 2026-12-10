@@ -30,6 +30,36 @@ This is for people who still work with **Fabric 1.20.1** and want to stay on a n
 
 - This project is **not officially supported** by Goldorion, Fabric, or MCreator. Do not expect official support from their communities.
 
+## Compatibility
+
+- MCreator 2026.3 (`2026003`)
+- Minecraft 1.20.1
+- Fabric Loader 0.20.1
+- Fabric API 0.92.12+1.20.1
+- Generated projects target Java 17
+
+## Installation
+
+Build the plugin ZIP, then place `generator-fabric-1.20.1.zip` in the MCreator plugins directory and restart MCreator. The ZIP contains only runtime generator files.
+
+## Building
+
+The plugin project requires Java 25 and uses the checked-in Gradle 9.9.3 wrapper:
+
+```powershell
+.\gradlew.bat build
+```
+
+The build output is `build/libs/generator-fabric-1.20.1.zip`. The build does not copy the ZIP into MCreator.
+
+## Network and repositories
+
+Generated Fabric workspaces default to `mcreator.mavenMirror=auto`, which probes the official Maven hosts and falls back to reachable regional mirrors. Set `official`, `cn`, or `ru` with `-Pmcreator.mavenMirror=...` when a fixed profile is needed. The workspace wrapper uses the public Gradle 9.9.3 distribution URL.
+
+## Source
+
+https://github.com/litQA/Fabric-1.20.1-Generator
+
 ## License
 
 This project is licensed under **CC BY-NC 4.0**.
