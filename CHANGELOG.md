@@ -1,5 +1,17 @@
 # Changelog
 
+## 2026.3-4.0.29.4126-beta
+
+### Changes
+- Upgrading an older Fabric 1.20.1 workspace now refreshes its Gradle files and wrapper through the workspace-base migration.
+- Mirror repositories are added before Loom's project repositories instead of using settings-only dependency resolution.
+
+### Fixes
+Fixed 3 bug(s).
+- Existing workspaces could fail with `Could not find loom:mappings:layered+hash.2198` because Loom's project-local mappings repositories were hidden by `PREFER_SETTINGS`.
+- Converted workspaces could keep the template value `actualmodid=potatoesAreBetterThanEggs`; the workspace template now renders the real mod id.
+- Older workspaces could keep the pre-migration `settings.gradle` and `build.gradle` because the workspace-base version was unchanged.
+
 ## 2026.3-4.0.28.4098-beta
 
 ### New Content

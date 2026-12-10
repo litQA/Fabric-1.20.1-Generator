@@ -313,11 +313,23 @@ pluginManagement {
     }
 }
 
-dependencyResolutionManagement {
-    repositoriesMode.set(org.gradle.api.initialization.resolve.RepositoriesMode.PREFER_SETTINGS)
-    repositories {
-        settings.ext.mcreatorProjectRepositories.each { repository ->
-            maven {
+// Do not switch dependency resolution to settings-only repositories here.
+// Loom adds project-local repositories for its generated mappings; hiding them
+// breaks upgrades of existing workspaces. Add mirrors before project evaluation
+// instead, so they stay ahead of Loom's repositories without mutating the
+// repository container after it has been used.
+gradle.beforeProject { project ->
+    def officialUrls = [
+            'https://maven.fabricmc.net/',
+            'https://libraries.minecraft.net/',
+            'https://repo.maven.apache.org/maven2/'
+    ]
+    def repositories = gradle.ext.has('mcreatorProjectRepositories')
+            ? gradle.ext.mcreatorProjectRepositories
+            : []
+    repositories.each { repository ->
+        if (!officialUrls.contains(repository.url)) {
+            project.repositories.maven {
                 name = repository.name
                 url = repository.url
             }
