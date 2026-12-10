@@ -1,4 +1,4 @@
-# [2026.3-4.0.28.72-beta] - 2026-12-10
+# [2026.3-4.0.28.4098-beta] - 2026-12-10
 
 ## New Content
 - Generated Fabric workspaces now use the standard automatic Maven source switching: `auto` probes the official hosts and falls back to reachable regional mirrors. `official`, `cn`, and `ru` can still be selected in the user Gradle home or with `-Pmcreator.mavenMirror=...`.
@@ -6,7 +6,8 @@
 
 ## Changes
 - Reworked the plugin layout for standards v2.2: runtime sources now live under `src/fabric-1.20.1/` and `src/fabric-1.20.1-base/`, and the built ZIP contains only runtime files.
-- `plugin.json` now declares the release line as `supportedversions: [2026003]` and version `2026.3-4.0.28.72-beta`.
+- `plugin.json` now declares the release line as `supportedversions: [2026003]` and version `2026.3-4.0.28.4098-beta`.
+- Corrected the revision from the previous build counter to the cumulative number of non-documentation file changes since the first commit (4098, counted with `git log --numstat`, the same policy used by the 26.4 generator). This is a revision-count correction, not a new build sequence.
 - The Fabric workspace template now uses `net.fabricmc.fabric-loom-remap` 1.17.21 by default. Loom 1.19.7 is available through the `loomVersion` Gradle property, but its Maven artifacts still require an online first build.
 - Mirror selection uses one shared configuration in `settings.gradle` and `build.gradle`, caches the probe result for 30 minutes, logs one profile line, and falls back to the official hosts on failure.
 
